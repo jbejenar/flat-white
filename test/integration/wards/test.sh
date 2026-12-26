@@ -12,6 +12,7 @@ import postgres from 'postgres';
 import { wardContext, importWardSources } from './dist/ward-sources.js';
 import { WardDiagnostics } from './dist/ward-diagnostics.js';
 import { composeDocument } from './dist/flatten.js';
+import { AddressDocumentWriterSchema } from './dist/schema.js';
 const connection=postgres(process.env.DATABASE_URL,{max:1,onnotice:()=>{}});
 const sql=await connection.reserve();
 const context=await wardContext('2026.02');
@@ -39,6 +40,22 @@ async function both(reason,ward,passed){
 try {
   await sql.unsafe('BEGIN');
   await importWardSources(sql,context.lock,context.directory);
+  // Upstream November removes these unused columns. The production query must
+  // work without them and produce exactly the same schema 1.1 documents.
+  await sql.unsafe('SAVEPOINT november_schema');
+  await sql.unsafe(`ALTER TABLE gnaf_202602.address_principals DROP COLUMN mb_2016_code CASCADE;
+    ALTER TABLE gnaf_202602.address_aliases DROP COLUMN mb_2016_code CASCADE;`);
+  await sql.unsafe(prep);
+  const expectedHash=createHash('sha256').update(readFileSync('fixtures/expected-output.ndjson')).digest('hex');
+  for(const path of ['sql/address_full.sql','sql/address_full_main.sql']){
+    const hash=createHash('sha256');let count=0;
+    for await(const batch of sql.unsafe(text(path)).cursor(100)) for(const row of batch){
+      hash.update(JSON.stringify(AddressDocumentWriterSchema.parse(composeDocument(row,'2026.02')))+'\n');count++;
+    }
+    assert.equal(count,451);assert.equal(hash.digest('hex'),expectedHash);
+  }
+  await sql.unsafe('ROLLBACK TO SAVEPOINT november_schema');
+  console.log('[november-schema] PASS: both SQL paths remain byte-identical without ABS 2016 columns');
   await change(`UPDATE gnaf_202602.address_principals SET state='NSW' WHERE gnaf_pid='${target}' RETURNING gnaf_pid`);
   await change(`UPDATE admin_bdys_202602.local_government_areas SET lga_pid='lga2a2057496fb7',full_name='Camden Council'
     WHERE ST_Covers(geom,(SELECT geom FROM gnaf_202602.address_principals WHERE gnaf_pid='${target}')) RETURNING lga_pid`);

@@ -71,6 +71,12 @@ stopped before archive acquisition, state builds or publication. It left
 `v2026.11.1`; do not move the reserved tag. Qualifying November does not approve
 February 2027: that quarter will need its own review.
 
+The compatibility audit also found that the older loader still queried ABS 2016
+tables removed from November's source packages. Use the reviewed `202611` pin
+included in this repair; see [loader compatibility](GNAF-LOADER-UPDATES.md#current-pin-and-upstream-repair).
+Do not fabricate empty census tables or patch the vendored loader to hide a
+missing source.
+
 ## Source discovery failed
 
 Check the resolved versions and data.gov.au resource metadata. G-NAF and Admin
