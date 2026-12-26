@@ -103,9 +103,26 @@ points; the verification database is temporary and keeps no address state.
 
 [The registry](../config/nsw-wards.json) pins the URL, byte length, SHA-256, CRS,
 expected feature count, logical ward names, crosswalk, licence and evidence links.
-This snapshot is approved only for the **31 August 2026** boundary reference date.
-A new reference date needs a reviewed registry update; an unchanged URL does not
-prove that boundaries are still current.
+The current snapshot is approved for **30 November 2026**, following a review on
+26 December 2026. The current council page still embeds the same ward dataset,
+and the Electoral Commission still identifies Central, North and South wards.
+The downloaded GeoJSON remains 136,222 bytes with the same SHA-256 as the August
+snapshot; the licence-policy PDF is also byte-identical. The portal records the
+last data processing as 9 February 2024. Sydney's electoral record still describes
+the council as undivided. These checks support the November qualification;
+they do not establish coverage for future quarters.
+
+The exact [August registry](../config/nsw-wards/2026-08-31.json) is retained for
+rebuilds and verification of older releases. Its identity is unchanged. Selection
+uses the source lock's boundary reference date, not the build date or whichever
+registry is newest. An unreviewed date fails; it never falls back to an older map.
+
+Before qualifying another date, review the official map, adoption record, current
+electoral status, licence and source bytes again. Preserve the previous registry
+under `config/nsw-wards/YYYY-MM-DD.json` without editing it, then update
+`config/nsw-wards.json` and record the review here. The new release must still pass
+its own crosswalk, 99% coverage and independent spatial checks; the August counts
+above are not a claim about November's addresses.
 
 The sources job downloads each ward file once and creates `ward-source-lock.json`.
 All state jobs verify the same files and import them into temporary session
@@ -117,8 +134,14 @@ The release includes the source lock, exact ward JSON files, this guide and each
 state's ward report. Their checksums live in `evidence-index.json`; S3 mirrors and
 recovery retain them as evidence, separately from address ingestion files.
 
-For local production builds, acquire base archives with `node dist/source-lock.js
-acquire`, then run `node dist/ward-sources.js` using the same `SOURCE_ARCHIVE_DIR`.
+Quarterly preflight checks ward qualification before reserving a release tag.
+Quarterly and Mini Quarterly both repeat the check before downloading the base
+archives, then acquire the ward files into the same shared source bundle.
+
+For local production builds, first run `node dist/ward-sources.js --check-date`
+with the intended source versions and any explicit boundary date. Then acquire
+base archives with `node dist/source-lock.js acquire` and run
+`node dist/ward-sources.js` using the same `SOURCE_ARCHIVE_DIR`.
 For local production-artifact verification, set `WARD_VERIFICATION_DATABASE_URL`
 to an ephemeral PostGIS database. The release workflow starts one automatically;
 no persistent AWS database is involved.

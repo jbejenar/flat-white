@@ -362,8 +362,12 @@ def choose_prior(releases, version):
     ]
     eligible = [(key, tag) for key, tag in eligible if key is not None and key < target]
     same = [(key, tag) for key, tag in eligible if key[:2] == target[:2]]
-    if target[2] and not same:
-        raise ValueError("Patch release requires a published same-quarter baseline")
+    # A failed first build reserves the unsuffixed tag without publishing data.
+    # Its repaired patch must compare with the latest earlier quarter. Once a
+    # same-quarter release exists it always wins, preserving the strict repair
+    # and source-byte gates below. A patch must still have a published baseline.
+    if target[2] and not eligible:
+        raise ValueError("Patch release requires a published baseline")
     return max(same or eligible, default=(None, None))[1]
 
 
@@ -377,7 +381,12 @@ def compare_release(directory, repository):
     ward_registry = None
     if metadata.get("wardSourceLock"):
         lock = json.loads((directory / "ward-source-lock.json").read_text())
-        ward_registry = json.loads((Path(__file__).resolve().parents[1] / "config/nsw-wards.json").read_text())
+        # Use the same date-specific selection and validation as acquisition and
+        # artifact verification, including immutable historical qualifications.
+        ward_registry = json.loads(subprocess.check_output([
+            "node", str(Path(__file__).resolve().parents[1] / "dist/ward-sources.js"),
+            "--print-registry", metadata.get("boundaryReferenceDate", ""),
+        ]))
         if (lock.get("registry") != ward_registry or ward_registry["fixtureOnly"]
             or ward_registry["referenceDate"] != metadata.get("boundaryReferenceDate")):
             raise ValueError("Ward comparison requires the qualified registry and reference date")

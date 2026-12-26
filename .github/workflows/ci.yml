@@ -128,12 +128,13 @@ jobs:
           # nested path `^gnaf-loader/`) is explicitly included — a submodule
           # bump is one of the highest-risk inputs to the load/flatten path
           # and must never skip the smoke.
-          PATTERN='^(Dockerfile|docker-entrypoint\.sh|scripts/|sql/|config/|src/(split|verification-report|metadata|manifest|compress|verify|schema|flatten|pid-ledger|reconcile|release-quality|source-lock|load|ward-sources|ward-diagnostics|ward-spatial)\.ts|fixtures/|test/|\.github/workflows/(ci|quarterly-build)\.yml|package(-lock)?\.json|tsconfig\.json|\.nvmrc|\.npmrc|gnaf-loader$|gnaf-loader/)'
+          PATTERN='^(Dockerfile|docker-entrypoint\.sh|scripts/|sql/|config/|src/(split|verification-report|metadata|manifest|compress|verify|schema|flatten|pid-ledger|reconcile|release-quality|source-lock|load|ward-sources|ward-diagnostics|ward-spatial)\.ts|fixtures/|test/|\.github/workflows/(ci|quarterly-build|mini-quarterly)\.yml|package(-lock)?\.json|tsconfig\.json|\.nvmrc|\.npmrc|gnaf-loader$|gnaf-loader/)'
 
           # 3-dot diff = changes from merge-base to HEAD (true PR delta), not
           # `git diff A B` which compares snapshots and would flag files that
           # only changed on main since the PR branched.
-          if git diff --name-only "${BASE_SHA}...${HEAD_SHA}" | grep -qE "$PATTERN"; then
+          CHANGED_FILES=$(git diff --name-only "${BASE_SHA}...${HEAD_SHA}")
+          if grep -qE "$PATTERN" <<< "$CHANGED_FILES"; then
             echo "relevant=true" >> "$GITHUB_OUTPUT"
           else
             echo "relevant=false" >> "$GITHUB_OUTPUT"

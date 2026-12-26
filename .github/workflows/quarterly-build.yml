@@ -8,7 +8,7 @@ on:
         required: false
         default: ""
       preflight_only:
-        description: "Validate source-version metadata without downloading, building or publishing"
+        description: "Validate source versions and ward qualification without downloading source archives, building data or publishing"
         type: boolean
         default: false
       gnaf_version:
@@ -196,6 +196,24 @@ jobs:
           RELEASE_TAG: v${{ steps.version.outputs.release_version }}
         run: bash scripts/check-quarterly-release.sh "$EVENT_NAME" "$REPOSITORY" "$RELEASE_TAG" "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
 
+      - name: Set up Node for ward qualification
+        if: steps.release-check.outputs.build_required == 'true'
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Validate ward qualification before reserving a tag
+        if: steps.release-check.outputs.build_required == 'true'
+        env:
+          GNAF_VERSION: ${{ steps.version.outputs.version }}
+          ADMIN_BDYS_VERSION: ${{ steps.version.outputs.admin_bdys_version }}
+          BOUNDARY_REFERENCE_DATE: ${{ inputs.boundary_reference_date }}
+        run: |
+          npm ci
+          npm run build
+          node dist/ward-sources.js --check-date
+
       - name: Reserve release tag before building
         if: steps.release-check.outputs.build_required == 'true' && !inputs.preflight_only
         id: reserve-tag
@@ -342,7 +360,7 @@ jobs:
             exit 0
           fi
 
-          if [[ -f "$TELEMETRY_FILE" ]] && python3 -c "import json, sys; print(str(json.load(open(sys.argv[1], encoding='utf-8')).get('restoreValidationFailed', False)).lower())" "$TELEMETRY_FILE" | grep -q '^true$'; then
+          if [[ -f "$TELEMETRY_FILE" ]] && python3 -c "import json, sys; sys.exit(0 if json.load(open(sys.argv[1], encoding='utf-8')).get('restoreValidationFailed') is True else 1)" "$TELEMETRY_FILE"; then
             echo "save=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -749,7 +767,7 @@ jobs:
           PATCH_NOTICE=""
           if [[ "$RELEASE_VERSION" != "$VERSION" ]]; then
             IS_PATCH=true
-            PATCH_NOTICE="> ⚠️ **Patch release.** This is a hotfix for v${VERSION}. The underlying G-NAF data is unchanged (still ${VERSION}). Asset filenames are versioned as \`flat-white-${RELEASE_VERSION}-{state}.ndjson.gz\` so consumers can detect that previous downloads are stale. See CHANGELOG.md for the list of fixes."
+            PATCH_NOTICE="> **Release revision.** This build uses G-NAF ${VERSION}. Its patch number distinguishes the build revision; v${VERSION} may be an unpublished tag from a failed attempt. The comparison report identifies the actual prior published release. Asset filenames include ${RELEASE_VERSION} so consumers can distinguish revisions."
           fi
 
           # Try to get prior release metadata for delta calculation (exclude drafts to avoid self-comparison)

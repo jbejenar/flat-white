@@ -33,6 +33,28 @@ release_url="$(jq -er '
   else .data.repository.release.url | select(type == "string" and length > 0)
   end' <<< "$response")"
 
+# A failed quarterly run may reserve the base tag before a repair publishes an
+# unused patch tag. That patch (including a held draft) completes the scheduled
+# quarter too; never retry the abandoned base tag or move it to another commit.
+if [[ -z "$release_url" && "$event_name" == schedule && "$mode" != verify &&
+      "$tag" =~ ^v[0-9]{4}\.(02|05|08|11)$ ]]; then
+  releases="$(gh api --paginate --slurp "repos/$repository/releases?per_page=100")"
+  release_url="$(jq -er --arg tag "$tag" '
+    if type != "array" or length == 0 or any(.[]; type != "array") then
+      error("Cannot determine whether a quarterly patch release exists")
+    else
+      [.[][] |
+        if (.tag_name | type) != "string" or
+           (.html_url | type) != "string" or (.html_url | length) == 0 or
+           (.draft | type) != "boolean" then
+          error("Invalid release metadata")
+        else . end |
+        select(.tag_name | startswith($tag + ".")) |
+        select(.tag_name | ltrimstr($tag + ".") | test("^[1-9][0-9]*$")) |
+        .html_url] | first // ""
+    end' <<< "$releases")"
+fi
+
 if [[ -n "$release_url" && "$mode" != verify ]]; then
   if [[ "$event_name" == "schedule" ]]; then
     echo "::notice::Skipping scheduled build: release already exists at $release_url" >&2

@@ -1,8 +1,8 @@
 {
   "formatVersion": 1,
   "fixtureOnly": false,
-  "referenceDate": "2026-08-31",
-  "qualificationDate": "2026-10-12",
+  "referenceDate": "2026-11-30",
+  "qualificationDate": "2026-12-26",
   "preciseSiteTypes": [
     {
       "code": "BAP",
@@ -146,7 +146,7 @@
         "licenceEvidenceUrl": "https://data.camden.nsw.gov.au/api/datasets/1.0/open-documents/attachments/open_data_policy_pdf/",
         "licenceEvidenceSha256": "8c90ba1c9b5f2c8f99be072feef565b5be37e06f6f036cb56035b87a7c4be5b6",
         "attribution": "Ward boundaries: Camden Council, Ward Map - Camden (2024), CC BY 4.0. Reprojected to GDA2020; used to derive address ward assignments.",
-        "qualificationNote": "Current councillor page embeds this exact dataset despite its legacy proposed-wards identifier. Council adopted the exhibited changes on 10 October 2023 (ORD182/23). The portal Open Data Policy section 5.3 establishes CC BY 4.0 for published council open data; dataset licence metadata itself is blank. API export explicitly requests EPSG:4326. Source snapshot qualified only for the August 2026 reference date."
+        "qualificationNote": "Requalified on 26 December 2026 for the 30 November 2026 boundary reference date. The current council page still embeds this exact dataset, and NSW Electoral Commission records still identify Central, North and South wards. Export bytes, feature names and licence-policy bytes are unchanged from the August qualification. Dataset metadata records data processing on 9 February 2024. Council adopted the exhibited changes on 10 October 2023 (ORD182/23). Open Data Policy section 5.3 establishes CC BY 4.0; dataset licence metadata remains blank. API export explicitly requests EPSG:4326. The existing Geoscape crosswalk remains subject to the production coverage and independent spatial verification gates."
       }
     },
     {
