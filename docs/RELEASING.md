@@ -46,15 +46,19 @@ a database, building data, publishing a release or writing to S3:
 
 ```bash
 gh workflow run quarterly-build.yml --ref main \
-  -f gnaf_version=2026.08 -f preflight_only=true
+  -f gnaf_version=2026.11 -f patch_version=1 -f preflight_only=true
 gh run list --workflow quarterly-build.yml --limit 5
 ```
 
 Use `--ref YOUR_BRANCH` to check a workflow change before merge. Then inspect the
 run's setup output. Confirm the resolved G-NAF, Admin Boundaries and release
-versions. With `preflight_only=true`, all downstream jobs should be skipped.
+versions and the ward registry's reference date and identity. Choose an unused
+patch number if the example has already been published. With `preflight_only=true`,
+all downstream jobs should be skipped.
 
-Preflight validates metadata and input eligibility. It does **not** inspect the
+Preflight installs the locked npm dependencies, compiles the validation code and
+checks source metadata, input eligibility and the reviewed NSW ward registry.
+An unreviewed boundary date fails before any release tag is reserved. It does **not** inspect the
 archive contents, prove a complete loader run, measure production memory, or test
 release/S3 publication. It does not reserve a release tag. The loaded database checks provide a later compatibility
 gate for the actual sources.
@@ -146,7 +150,7 @@ The workflow uses GitHub's built-in `GITHUB_TOKEN`; no extra App or release secr
 is required. Setup and publication have `contents: write`. Setup needs that access
 even for its read checks because GitHub hides drafts from a read-only token.
 
-After checking availability, a production run reserves the release tag at its
+After checking availability and ward qualification, a production run reserves the release tag at its
 exact commit **before** starting the state builds. Publication rechecks that tag
 and uses `gh release create --verify-tag`, then checks the commit again before
 publishing. It never substitutes the current tip of `main`. This also avoids
@@ -156,6 +160,13 @@ the long build, which can require permissions unavailable to `GITHUB_TOKEN`.
 If a build fails, the reserved tag remains but no data release is published.
 Rerun the same commit to reuse that reservation. If the repair changes the commit,
 choose an unused patch version; the workflow will not move or delete the old tag.
+Scheduled discovery treats a published or draft patch release for the same quarter
+as an existing release. It therefore does not retry an abandoned base tag after
+a repair has published a patch. A draft still requires operator review.
+If this is the quarter's first published build, its patch compares against the
+latest earlier published quarter. If a same-quarter baseline exists, that takes
+priority and the strict field-change and source-checksum gates remain in force.
+The 1% per-state count-change review gate applies in both cases.
 Tag creation or authorization failures stop in setup, before the expensive build.
 Metadata-only preflight and mirror recovery do not reserve tags.
 

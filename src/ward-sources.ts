@@ -142,8 +142,12 @@ export type WardLock = z.infer<typeof WardLockSchema>;
 export function registryIdentity(registry: WardRegistry): string {
   return createHash("sha256").update(JSON.stringify(registry)).digest("hex");
 }
-export async function readWardRegistry(fixtureOnly = false): Promise<WardRegistry> {
-  return WardRegistrySchema.parse(
+export async function readWardRegistry(
+  fixtureOnly = false,
+  referenceDate?: string,
+): Promise<WardRegistry> {
+  if (referenceDate !== undefined) validateBoundaryDate(referenceDate);
+  let registry = WardRegistrySchema.parse(
     JSON.parse(
       await readFile(
         join(root, fixtureOnly ? "fixtures/ward-sources/registry.json" : "config/nsw-wards.json"),
@@ -151,6 +155,40 @@ export async function readWardRegistry(fixtureOnly = false): Promise<WardRegistr
       ),
     ),
   );
+  if (!fixtureOnly && referenceDate && registry.referenceDate !== referenceDate) {
+    try {
+      registry = WardRegistrySchema.parse(
+        JSON.parse(await readFile(join(root, "config/nsw-wards", `${referenceDate}.json`), "utf8")),
+      );
+    } catch (error) {
+      if (!(error instanceof Error) || !("code" in error) || error.code !== "ENOENT") throw error;
+      throw new Error(
+        `No qualified ward sources for ${referenceDate}; review config/nsw-wards.json and retain historical registries in config/nsw-wards/`,
+      );
+    }
+  }
+  if (
+    registry.fixtureOnly !== fixtureOnly ||
+    (referenceDate !== undefined && registry.referenceDate !== referenceDate)
+  )
+    throw new Error("Ward sources do not match the reviewed registry and boundary date");
+  return registry;
+}
+
+/** Metadata-only guard shared by production setup and archive acquisition. */
+export async function checkWardSourceDate(
+  environment: NodeJS.ProcessEnv = process.env,
+): Promise<WardRegistry> {
+  const pinned = environment.PINNED_SOURCE_LOCK
+    ? SourceLockSchema.parse(JSON.parse(await readFile(environment.PINNED_SOURCE_LOCK, "utf8")))
+    : undefined;
+  const date =
+    pinned?.boundaryReferenceDate ??
+    (environment.BOUNDARY_REFERENCE_DATE ||
+      quarterEnd(environment.ADMIN_BDYS_VERSION || environment.GNAF_VERSION || ""));
+  if (environment.BOUNDARY_REFERENCE_DATE && environment.BOUNDARY_REFERENCE_DATE !== date)
+    throw new Error("Boundary date disagrees with the pinned lock");
+  return readWardRegistry(false, date);
 }
 
 const position = z.tuple([z.number().finite(), z.number().finite()]);
@@ -219,11 +257,9 @@ export async function acquireWardSources(
   directory: string,
   referenceDate: string,
 ): Promise<WardLock> {
+  const registry = await readWardRegistry(false, referenceDate);
   await mkdir(directory, { recursive: true });
   await rm(join(directory, "ward-source-lock.json"), { force: true });
-  const registry = await readWardRegistry();
-  if (registry.referenceDate !== referenceDate || registry.fixtureOnly)
-    throw new Error("Ward sources are not qualified for this boundary reference date");
   for (const council of registry.councils) {
     if (!council.source) continue;
     const data = await fetchBounded(council.source);
@@ -248,12 +284,10 @@ export async function loadWardLock(
   fixtureOnly = false,
 ): Promise<WardLock> {
   const lock = WardLockSchema.parse(JSON.parse(await readFile(path, "utf8")));
-  const registry = await readWardRegistry(fixtureOnly);
-  if (
-    lock.registry.fixtureOnly !== fixtureOnly ||
-    lock.registry.referenceDate !== referenceDate ||
-    lock.identity !== registryIdentity(registry)
-  )
+  if (lock.registry.fixtureOnly !== fixtureOnly || lock.registry.referenceDate !== referenceDate)
+    throw new Error("Ward source lock does not match the reviewed registry and boundary date");
+  const registry = await readWardRegistry(fixtureOnly, referenceDate);
+  if (lock.identity !== registryIdentity(registry))
     throw new Error("Ward source lock does not match the reviewed registry and boundary date");
   return lock;
 }
@@ -335,19 +369,13 @@ export async function wardContext(version: string): Promise<{ lock: WardLock; di
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  if (process.argv.includes("--check-date")) {
-    const pinned = process.env.PINNED_SOURCE_LOCK
-      ? SourceLockSchema.parse(JSON.parse(await readFile(process.env.PINNED_SOURCE_LOCK, "utf8")))
-      : undefined;
-    const date =
-      pinned?.boundaryReferenceDate ??
-      (process.env.BOUNDARY_REFERENCE_DATE ||
-        quarterEnd(process.env.ADMIN_BDYS_VERSION || process.env.GNAF_VERSION || ""));
-    const registry = await readWardRegistry();
-    if (registry.fixtureOnly || registry.referenceDate !== date)
-      throw new Error(
-        `No qualified ward sources for ${date}; review config/nsw-wards.json before acquiring archives`,
-      );
+  if (process.argv[2] === "--print-registry") {
+    console.log(JSON.stringify(await readWardRegistry(false, process.argv[3] ?? "")));
+  } else if (process.argv.includes("--check-date")) {
+    const registry = await checkWardSourceDate();
+    console.log(
+      `Ward sources qualified for ${registry.referenceDate} (reviewed ${registry.qualificationDate}, identity ${registryIdentity(registry)})`,
+    );
   } else {
     const directory = resolve(process.env.SOURCE_ARCHIVE_DIR ?? "sources");
     const sourceLock = SourceLockSchema.parse(

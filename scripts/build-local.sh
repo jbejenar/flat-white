@@ -85,6 +85,7 @@ export DATA_DIR="$PROJECT_DIR/data"
 export GNAF_VERSION="$VERSION"
 BOUNDARY_REFERENCE_DATE=$(node dist/source-lock.js inspect)
 export BOUNDARY_REFERENCE_DATE
+node dist/ward-sources.js --check-date
 
 if ! docker compose ps db --format '{{.Status}}' 2>/dev/null | grep -q "Up"; then
   echo "[build] Starting Postgres..."

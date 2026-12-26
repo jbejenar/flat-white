@@ -172,9 +172,12 @@ NDJSON field in this stage. Use the updated [production commands](../README.md#b
 and [rebuild procedure](RELEASING.md#locked-sources-and-boundary-dates). Releases also
 carry an evidence index; S3 consumers must keep its `artifacts` separate from ingestion.
 
-Schema 1.0.0 uses the gnaf-loader `202608` line with a
-[pinned authority-cleanup repair](GNAF-LOADER-UPDATES.md#current-pin-and-upstream-repair)
-submitted upstream. The quarterly workflow, Docker entrypoint and local build require a production quarter in
+The ASGS 2026 migration began on the gnaf-loader `202608` line. The current
+[`202611` pin](GNAF-LOADER-UPDATES.md#current-pin-and-upstream-repair) retains the
+merged authority, dependency and boundary-date repairs and stops requiring
+ABS 2016 data, which November's packages no longer provide. This loader update
+does not change the schema 1.1 document contract.
+The quarterly workflow, Docker entrypoint and local build require a production quarter in
 `YYYY.MM` format, August 2026 or newer (months `02`, `05`, `08` or `11`).
 Invalid or older quarters fail before a build starts, including cached builds.
 Manual URL overrides

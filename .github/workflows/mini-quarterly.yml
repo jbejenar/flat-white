@@ -72,7 +72,10 @@ jobs:
           GNAF_VERSION: ${{ needs.setup.outputs.version }}
           ADMIN_BDYS_VERSION: ${{ needs.setup.outputs.admin_bdys_version }}
           SOURCE_ARCHIVE_DIR: sources
-        run: node dist/source-lock.js acquire >> "$GITHUB_OUTPUT"
+        run: |
+          node dist/ward-sources.js --check-date
+          node dist/source-lock.js acquire >> "$GITHUB_OUTPUT"
+          node dist/ward-sources.js
       - uses: actions/upload-artifact@v7
         with:
           name: source-archives
@@ -155,7 +158,7 @@ jobs:
             exit 0
           fi
 
-          if [[ -f "$TELEMETRY_FILE" ]] && python3 -c "import json, sys; print(str(json.load(open(sys.argv[1], encoding='utf-8')).get('restoreValidationFailed', False)).lower())" "$TELEMETRY_FILE" | grep -q '^true$'; then
+          if [[ -f "$TELEMETRY_FILE" ]] && python3 -c "import json, sys; sys.exit(0 if json.load(open(sys.argv[1], encoding='utf-8')).get('restoreValidationFailed') is True else 1)" "$TELEMETRY_FILE"; then
             echo "save=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi

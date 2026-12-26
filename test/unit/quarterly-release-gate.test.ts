@@ -7,18 +7,37 @@ import { afterEach, describe, expect, it } from "vitest";
 const gate = resolve("scripts/check-quarterly-release.sh");
 const dirs: string[] = [];
 
-function environment(response: unknown, exitCode = 0): NodeJS.ProcessEnv {
+function environment(
+  response: unknown,
+  exitCode = 0,
+  releases: unknown = [[]],
+  releasesExitCode = 0,
+): NodeJS.ProcessEnv {
   const dir = mkdtempSync(join(tmpdir(), "quarterly-gate-"));
   dirs.push(dir);
   writeFileSync(join(dir, "response.json"), JSON.stringify(response));
-  writeFileSync(join(dir, "gh"), '#!/usr/bin/env bash\ncat "$GATE_RESPONSE"\nexit "$GATE_EXIT"\n', {
-    mode: 0o755,
-  });
+  writeFileSync(join(dir, "releases.json"), JSON.stringify(releases));
+  writeFileSync(
+    join(dir, "gh"),
+    `#!/usr/bin/env bash
+if [[ "$*" == *"/releases?per_page=100"* ]]; then
+  cat "$GATE_RELEASES"
+  exit "$GATE_RELEASES_EXIT"
+fi
+cat "$GATE_RESPONSE"
+exit "$GATE_EXIT"
+`,
+    {
+      mode: 0o755,
+    },
+  );
   return {
     ...process.env,
     PATH: `${dir}:${process.env.PATH}`,
     GATE_RESPONSE: join(dir, "response.json"),
     GATE_EXIT: String(exitCode),
+    GATE_RELEASES: join(dir, "releases.json"),
+    GATE_RELEASES_EXIT: String(releasesExitCode),
   };
 }
 
@@ -27,6 +46,62 @@ afterEach(() => {
 });
 
 describe("quarterly release gate", () => {
+  it.each([false, true])("skips a repaired quarter with a patch release (draft=%s)", (draft) => {
+    const env = environment(
+      {
+        data: {
+          repository: {
+            release: null,
+            ref: { target: { __typename: "Commit", oid: "old-commit" } },
+          },
+        },
+      },
+      0,
+      [[], [{ tag_name: "v2026.11.1", html_url: "https://example.com/repair", draft }]],
+    );
+    const result = spawnSync("bash", [gate, "schedule", "owner/repo", "v2026.11", "new-commit"], {
+      env,
+      encoding: "utf8",
+    });
+    expect(result.status).toBe(0);
+    expect(result.stdout.trim()).toBe("build_required=false");
+    expect(result.stderr).toContain("https://example.com/repair");
+  });
+  it("does not confuse other quarters or malformed tags with a published patch", () => {
+    const releases = [
+      "v2026.08.1",
+      "v2026.11.0",
+      "v2026.11.01",
+      "v2026.11.1-preview",
+      "v2026.11.1.2",
+    ].map((tag_name) => ({ tag_name, html_url: "https://example.com/other", draft: false }));
+    const env = environment({ data: { repository: { release: null, ref: null } } }, 0, [releases]);
+    const result = spawnSync("bash", [gate, "schedule", "owner/repo", "v2026.11", "new-commit"], {
+      env,
+      encoding: "utf8",
+    });
+    expect(result.status).toBe(0);
+    expect(result.stdout.trim()).toBe("build_required=true");
+  });
+  it.each([
+    { pages: [[]], exitCode: 1 },
+    { pages: {}, exitCode: 0 },
+    { pages: [], exitCode: 0 },
+    { pages: [[{ tag_name: "v2026.11.1" }]], exitCode: 0 },
+  ])("fails closed when patch releases cannot be checked: %j", ({ pages, exitCode }) => {
+    const env = environment(
+      { data: { repository: { release: null, ref: null } } },
+      0,
+      pages,
+      exitCode,
+    );
+    const result = spawnSync("bash", [gate, "schedule", "owner/repo", "v2026.11", "new-commit"], {
+      env,
+      encoding: "utf8",
+    });
+    expect(result.status).not.toBe(0);
+    expect(result.stdout).not.toContain("build_required=true");
+  });
   function reservation(ref: unknown = null, creation = "success", mode = "reserve") {
     const response = { data: { repository: { release: null, ref } } };
     const env = environment(response);

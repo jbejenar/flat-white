@@ -46,12 +46,13 @@ migration shipped in `v2026.08` through PRs #204 and #205. See the dated
   4. Qualify official NSW council ward snapshots, starting with the sampled
      councils where licensing and currency permit. Assign only qualifying site
      points; publish coverage reasons and dated source evidence. Camden is qualified
-     for 31 August 2026. [PR #224](https://github.com/jbejenar/flat-white/pull/224)
+     for 31 August and 30 November 2026; the November review retains the exact
+     August registry for older rebuilds. [PR #224](https://github.com/jbejenar/flat-white/pull/224)
      merged with all checks passing. It includes a source lock, strict site-point
      eligibility, independent spatial verification of every eligible exported point,
      and evidence mirroring. The 451-document baseline, real SQL integration,
      empty-database verifier and fixture container pass.
-     The final national artifacts passed the independent spatial check: all
+     The August national artifacts passed the independent spatial check: all
      57,844 eligible Camden addresses matched, with no unmatched or ambiguous
      points; 947 insufficiently precise addresses remain excluded. See
      [the source guide](docs/NSW-WARD-SOURCES.md).
@@ -64,10 +65,10 @@ migration shipped in `v2026.08` through PRs #204 and #205. See the dated
 - Upstream loader repairs [#103](https://github.com/minus34/gnaf-loader/pull/103),
   [#104](https://github.com/minus34/gnaf-loader/pull/104) and
   [#105](https://github.com/minus34/gnaf-loader/pull/105) merged on 4–5 October.
-  As of 12 October, the latest published upstream release is still `202608`,
-  which predates those repairs. Keep the recorded `a0fec3b` pin until a replacement
-  containing all three fixes passes the authority, dependency/date and existing
-  compatibility checks. The published builds retain their exact original pin.
+  The November repair advances the pin to upstream `202611` (`8eb20d8`), which
+  contains all three fixes and removes unsupported ABS 2016 inputs. The checks
+  cover authority cleanup, dependency/date handling and unchanged output without
+  the obsolete columns. Published August builds retain their original `a0fec3b` pin.
 - Record national build memory/capacity evidence separately from the successful
   publication and the small random-sample check. Neither proves every source
   field is complete or every geographic assignment is correct.

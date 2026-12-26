@@ -193,9 +193,10 @@ describe("resolve_quarterly_inputs.py", () => {
       admin_bdys_extracted_dir: "AdminBounds",
     };
     expect(resolveInputsFailure(manual)).toContain("require boundary_reference_date");
-    expect(resolveInputsFailure({ ...manual, boundary_reference_date: "2026-02-30" })).toContain(
-      "day is out of range",
-    );
+    for (const date of ["2026-02-30", "2026-02-29", "2026-13-01", "2026-11-00", "0000-01-01"])
+      expect(resolveInputsFailure({ ...manual, boundary_reference_date: date })).toContain(
+        "Boundary reference date is not a valid calendar date",
+      );
     expect(
       resolveInputsFailure({ gnaf_version: "2026.08", boundary_reference_date: "2026-08-30" }),
     ).toContain("package month-end");

@@ -30,7 +30,7 @@ when reporting an incident.
 ## Nothing was built
 
 The schedule checks every Monday at 02:00 UTC. A scheduled run skips a quarter
-with an existing draft or published release. A manual run with
+with an existing draft or published release, including a patch for that quarter. A manual run with
 `preflight_only=true` intentionally runs setup only. These are normal outcomes.
 
 If no run appears, inspect the workflow state and recent Actions history:
@@ -50,6 +50,32 @@ exact release tag before building. If that fails, the state jobs must stay skipp
 A failed build can leave an unused reserved tag. Rerun the same commit, or choose
 a new patch version when the fix changes code. Do not move the reserved tag to
 make a different commit pass. See [release permissions](RELEASING.md#how-release-permissions-work).
+
+## Ward qualification failed
+
+`No qualified ward sources for YYYY-MM-DD` means the selected administrative
+boundary date has no reviewed NSW ward registry. It is not a download outage.
+Keep the date check enabled: using an older date to make the job green would
+misstate which boundaries were reviewed.
+
+Review the council sources using [the ward qualification guide](NSW-WARD-SOURCES.md#rebuilding-and-adding-councils).
+Retain the old registry, add the reviewed date, run the fixture checks and rerun
+metadata-only preflight. Current preflight performs this check in setup, before
+tag reservation; older workflow versions checked it in the sources job.
+
+The November 2026 incident is an example: scheduled builds from 16 November
+onward selected `2026-11-30`, while the registry only covered `2026-08-31`.
+The [21 December failure](https://github.com/jbejenar/flat-white/actions/runs/50758137877)
+stopped before archive acquisition, state builds or publication. It left
+`v2026.11` reserved at the old commit. The repair must use an unused patch such as
+`v2026.11.1`; do not move the reserved tag. Qualifying November does not approve
+February 2027: that quarter will need its own review.
+
+The compatibility audit also found that the older loader still queried ABS 2016
+tables removed from November's source packages. Use the reviewed `202611` pin
+included in this repair; see [loader compatibility](GNAF-LOADER-UPDATES.md#current-pin-and-upstream-repair).
+Do not fabricate empty census tables or patch the vendored loader to hide a
+missing source.
 
 ## Source discovery failed
 

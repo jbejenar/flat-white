@@ -215,12 +215,23 @@ describe("full release comparison", () => {
       expect(JSON.parse(compare([worse], [better]).stdout).unexpectedChanges).toBe(1);
     }
   });
-  it("selects the nearest earlier release from the same quarter and refuses a patch without a baseline", () => {
+  it("prefers a same-quarter baseline, supports a failed first build and rejects a missing baseline", () => {
     const result = spawnSync(
       "python3",
       [
         "-c",
-        `import sys,json\nsys.path.insert(0,sys.argv[1])\nfrom compare_release_files import choose_prior\nreleases=[{'tagName':t} for t in ['v2026.08','v2026.11','v2026.08.2','v2026.08.1']]\nassert choose_prior(releases,'2026.08.3')=='v2026.08.2'\ntry: choose_prior([], '2026.08.1')\nexcept ValueError: pass\nelse: raise AssertionError('missing baseline accepted')`,
+        `import sys,json
+sys.path.insert(0,sys.argv[1])
+from compare_release_files import choose_prior
+releases=[{'tagName':t} for t in ['v2026.08','v2026.11','v2026.08.2','v2026.08.1']]
+assert choose_prior(releases,'2026.08.3')=='v2026.08.2'
+assert choose_prior(releases,'2026.11.1')=='v2026.11'
+recovery=[r for r in releases if r['tagName']!='v2026.11']
+recovery += [{'tagName':'v2026.11','isDraft':True}, {'tagName':'v2026.11.1','isPrerelease':True}, {'tagName':'v2027.02'}]
+assert choose_prior(recovery,'2026.11.1')=='v2026.08.2'
+try: choose_prior([], '2026.08.1')
+except ValueError: pass
+else: raise AssertionError('missing baseline accepted')`,
         resolve("scripts"),
       ],
       { encoding: "utf8" },

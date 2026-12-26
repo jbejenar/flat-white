@@ -99,7 +99,10 @@ def resolve_quarterly_inputs(
     if boundary_reference_date:
         if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", boundary_reference_date):
             raise ValueError("Boundary reference date must be YYYY-MM-DD")
-        date.fromisoformat(boundary_reference_date)
+        try:
+            date.fromisoformat(boundary_reference_date)
+        except ValueError as error:
+            raise ValueError("Boundary reference date is not a valid calendar date") from error
 
     if gnaf_version:
         validate_production_version(gnaf_version, "gnaf_version")
