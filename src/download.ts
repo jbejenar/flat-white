@@ -250,25 +250,42 @@ async function fetchCkanPackage(
   fetchImpl: typeof fetch = fetch,
 ): Promise<CkanResource[]> {
   const url = `https://data.gov.au/data/api/3/action/package_show?id=${packageId}`;
-  const response = await fetchImpl(url, {
-    redirect: "follow",
-    signal: AbortSignal.timeout(DEFAULT_STALL_TIMEOUT_MS),
-  });
-  if (!response.ok) {
-    await response.body?.cancel().catch(() => undefined);
-    throw new DownloadFailure(
-      `data.gov.au CKAN lookup failed for ${packageId}: HTTP ${response.status}`,
-      isRetryableStatus(response.status),
-    );
-  }
+  // Discovery also runs outside the container retry wrapper (setup/source lock).
+  // Retry each package independently so a successful lookup is not repeated.
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const response = await fetchImpl(url, {
+        redirect: "follow",
+        signal: AbortSignal.timeout(DEFAULT_STALL_TIMEOUT_MS),
+      });
+      if (!response.ok) {
+        await response.body?.cancel().catch(() => undefined);
+        throw new DownloadFailure(`HTTP ${response.status}`, isRetryableStatus(response.status));
+      }
 
-  const payload = (await response.json()) as CkanPackageResponse;
-  const resources = payload.result?.resources;
-  if (!payload.success || !resources) {
-    throw new Error(`data.gov.au CKAN lookup for ${packageId} returned an unexpected payload`);
+      const payload = (await response.json()) as CkanPackageResponse;
+      const resources = payload.result?.resources;
+      if (!payload.success || !Array.isArray(resources)) {
+        throw new Error("Unexpected CKAN payload");
+      }
+      return resources;
+    } catch (error: unknown) {
+      const retryable = isRetryableDownloadError(error);
+      const message = error instanceof Error ? error.message : String(error);
+      if (!retryable || attempt === DEFAULT_MAX_RETRIES) {
+        throw new DownloadFailure(
+          `data.gov.au CKAN lookup failed for ${packageId} after ${attempt + 1} attempts: ${message}`,
+          retryable,
+          error,
+        );
+      }
+      const delay = retryDelay(attempt);
+      console.error(
+        `[download] CKAN ${packageId}: ${message}; retry ${attempt + 1}/${DEFAULT_MAX_RETRIES} in ${delay}ms`,
+      );
+      await sleep(delay);
+    }
   }
-
-  return resources;
 }
 
 export async function discoverDataSources(
