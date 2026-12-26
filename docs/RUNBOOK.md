@@ -226,10 +226,18 @@ recovery path. Both paths share the same attempt budget.
 | Rejected restored database                                        | Discard that local dump and retry from source. |
 | Permanent archive/schema error or generic `Download failed` alone | Stop; require investigation.                   |
 
-Within each container, an archive download has at most four request attempts,
-with 1, 2 and 4 second delays after transient failures. Permanent HTTP, certificate
-and local file errors stop immediately. CKAN metadata lookups have a 60 second
-timeout; their transient failures use the container retry budget.
+Each archive download and each CKAN metadata lookup has at most four request
+attempts, with 1, 2 and 4 second delays after transient failures. Permanent HTTP,
+certificate, invalid metadata and local file errors stop immediately. CKAN
+lookups use a fresh deadline for each attempt: 30 seconds in Python setup and
+60 seconds in TypeScript acquisition. Metadata retries also apply in the shared
+source job, which runs outside the container retry wrapper. Retry messages go
+to stderr so JSON and workflow outputs remain valid.
+
+If data.gov.au remains unavailable after the retry budget, check its public
+service notice before rerunning. A prolonged upstream outage cannot be repaired
+by rebuilding containers or using an older quarter. Keep the failed run and
+reserved tag intact, then resume after the source APIs recover.
 
 After fixing a transient external problem, rerun failed jobs from the existing
 run if the inputs and retained artifacts are still appropriate:

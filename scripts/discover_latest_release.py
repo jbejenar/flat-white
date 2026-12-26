@@ -1,8 +1,14 @@
 #!/usr/bin/env python3
 
+import errno
+import http.client
 import json
 import re
+import socket
+import ssl
 import sys
+import time
+import urllib.error
 import urllib.request
 from argparse import ArgumentParser
 
@@ -24,17 +30,50 @@ MONTHS = {
 }
 
 
+def retryable_lookup_error(error: Exception) -> bool:
+    if isinstance(error, urllib.error.HTTPError):
+        return error.code in (408, 429) or 500 <= error.code < 600
+    if isinstance(error, urllib.error.URLError):
+        return isinstance(error.reason, Exception) and retryable_lookup_error(error.reason)
+    if isinstance(error, ssl.SSLError):
+        return False
+    if isinstance(error, (TimeoutError, ConnectionError, http.client.IncompleteRead)):
+        return True
+    if isinstance(error, socket.gaierror):
+        return error.errno in (socket.EAI_AGAIN, socket.EAI_NONAME)
+    return isinstance(error, OSError) and error.errno in (
+        errno.ETIMEDOUT, errno.ECONNRESET, errno.ECONNREFUSED,
+        errno.ENETUNREACH, errno.EHOSTUNREACH, errno.EPIPE,
+    )
+
+
 def fetch_resources(package_id: str) -> list[dict]:
     url = f"https://data.gov.au/data/api/3/action/package_show?id={package_id}"
-    with urllib.request.urlopen(url, timeout=30) as response:
-        payload = json.load(response)
-    if (
-        not payload.get("success")
-        or "result" not in payload
-        or "resources" not in payload["result"]
-    ):
-        raise RuntimeError(f"Unexpected CKAN payload for {package_id}")
-    return payload["result"]["resources"]
+    for attempt in range(4):
+        try:
+            with urllib.request.urlopen(url, timeout=30) as response:
+                payload = json.load(response)
+            if (
+                not isinstance(payload, dict)
+                or not payload.get("success")
+                or not isinstance(payload.get("result"), dict)
+                or not isinstance(payload["result"].get("resources"), list)
+            ):
+                raise RuntimeError(f"Unexpected CKAN payload for {package_id}")
+            return payload["result"]["resources"]
+        except Exception as error:
+            # HTTPError owns an open response even though urlopen raised.
+            if isinstance(error, urllib.error.HTTPError):
+                error.close()
+            if attempt == 3 or not retryable_lookup_error(error):
+                raise
+            delay = 2 ** attempt
+            print(
+                f"CKAN {package_id}: {error}; retry {attempt + 1}/3 in {delay}s",
+                file=sys.stderr,
+            )
+            time.sleep(delay)
+    raise RuntimeError("CKAN lookup exhausted its attempt budget")
 
 
 def extract_versions(resources: list[dict], *, admin: bool) -> set[str]:
